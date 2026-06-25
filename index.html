@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JWT Playground — Decode, Re-sign &amp; Watch It Validated</title>
+<meta name="description" content="Decode a JWT live, edit the payload and re-sign it with real HMAC-SHA256 (Web Crypto), then watch a Spring Security resource server validate it — signature, expiry, scopes — and reject tampered or expired tokens. Runs entirely in your browser." />
+<style>
+  :root{
+    --bg:#0b0d14; --bg2:#10131d; --card:#151926; --card2:#1b2030;
+    --line:#272d40; --ink:#e7eaf3; --mut:#8d96b0; --dim:#5b6480;
+    --indigo:#818cf8; --indigo2:#6366f1; --indigol:#c7d2fe;
+    --red:#fb7185; --redl:#fda4af;
+    --violet:#c084fc; --cyan:#22d3ee; --green:#34d399; --amber:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:radial-gradient(1100px 560px at 82% -10%,#191a35 0%,var(--bg) 55%);color:var(--ink);
+       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+  a{color:var(--indigol);text-decoration:none}a:hover{text-decoration:underline}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  h1{font-size:26px;margin:0;letter-spacing:-.4px;display:flex;align-items:center;gap:10px}
+  h1 .k{color:var(--indigo)}
+  .sub{color:var(--mut);margin:6px 0 0;max-width:720px}
+  .ghbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;font-size:13px;white-space:nowrap}
+  .ghbtn:hover{border-color:var(--indigo2);text-decoration:none}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+  @media(max-width:840px){.grid{grid-template-columns:1fr}}
+  .panel{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:14px;padding:16px}
+  .panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--mut);margin:0 0 10px}
+
+  /* encoded token */
+  #enc{width:100%;min-height:170px;resize:vertical;background:#0a0c12;border:1px solid var(--line);border-radius:10px;
+       padding:12px;color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.7;word-break:break-all}
+  #enc:focus{outline:0;border-color:var(--indigo2)}
+  .encview{margin-top:10px;background:#0a0c12;border:1px solid var(--line);border-radius:10px;padding:12px;
+           font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.75;word-break:break-all;min-height:40px}
+  .h{color:var(--red)} .p{color:var(--violet)} .s{color:var(--cyan)} .dot{color:var(--mut)}
+  .seglegend{display:flex;gap:14px;margin-top:8px;font-size:12px;color:var(--mut);flex-wrap:wrap}
+  .seglegend b{font-weight:600}
+
+  /* decoded */
+  .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:12px 0 5px}
+  .json{background:#0a0c12;border:1px solid var(--line);border-radius:10px;padding:11px;font-family:ui-monospace,Menlo,Consolas,monospace;
+        font-size:13px;white-space:pre;overflow:auto}
+  textarea.json{width:100%;min-height:120px;resize:vertical;color:var(--ink)}
+  textarea.json:focus{outline:0;border-color:var(--indigo2)}
+  .jk{color:var(--indigol)} .js{color:var(--cyan)} .jn{color:var(--amber)}
+
+  .secret{display:flex;gap:8px;align-items:center;margin-top:6px}
+  .secret input{flex:1;background:#0a0c12;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font-family:ui-monospace,monospace;font-size:13px}
+  .secret input:focus{outline:0;border-color:var(--indigo2)}
+  .btn{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:9px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px}
+  .btn:hover{border-color:var(--indigo2)}
+  .btn.primary{border:0;background:linear-gradient(180deg,var(--indigo),var(--indigo2));color:#0a0b18;font-weight:700}
+  .verdict{display:inline-flex;align-items:center;gap:7px;margin-top:11px;font-weight:700;border-radius:8px;padding:5px 11px;font-size:13px}
+  .ok{background:#0f2e22;color:var(--green)} .bad{background:#34141a;color:var(--redl)}
+
+  /* claims */
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--mut);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+  td.c{color:var(--cyan);font-family:ui-monospace,monospace;white-space:nowrap}
+  .pill{font-size:11px;border-radius:6px;padding:1px 7px}
+  .pill.live{background:#0f2e22;color:var(--green)} .pill.exp{background:#34141a;color:var(--redl)}
+
+  /* flow */
+  .scenarios{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}
+  .sc{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:9px;padding:9px 13px;cursor:pointer;font:inherit;font-size:13px}
+  .sc:hover{border-color:var(--indigo2);transform:translateY(-1px)}
+  .sc.sel{border-color:var(--indigo);box-shadow:0 0 0 1px var(--indigo) inset;background:#171a31}
+  .flow{display:flex;flex-direction:column}
+  .node{display:flex;gap:13px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:.18s;position:relative;z-index:2}
+  .node .ic{font-size:20px;width:30px;text-align:center;flex:none}
+  .node .nm{font-weight:700;font-size:14px}
+  .node .tag{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--mut);margin-left:6px}
+  .node .ds{color:var(--mut);font-size:12.5px;margin-top:2px}
+  .conn{height:20px;width:2px;background:var(--line);margin-left:29px;overflow:hidden;position:relative;z-index:1}
+  .conn .f{position:absolute;inset:0;transform:scaleY(0);transform-origin:top;transition:transform .25s linear;background:var(--indigo)}
+  .conn.err .f{background:var(--red)}
+  .node.on{border-color:var(--indigo);box-shadow:0 0 0 1px var(--indigo) inset,0 0 26px -8px var(--indigo)}
+  .node.on .ic{transform:scale(1.18)}
+  .node.done{border-color:#2a3158}
+  .node.err{border-color:var(--red) !important;box-shadow:0 0 0 1px var(--red) inset,0 0 26px -8px var(--red) !important}
+  .node.ok{border-color:var(--green) !important;box-shadow:0 0 0 1px var(--green) inset,0 0 26px -8px var(--green) !important}
+  .respbar{margin-top:14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  .status{display:inline-block;font-weight:800;border-radius:7px;padding:3px 10px;font-size:13px}
+  .st2{background:#0f2e22;color:var(--green)} .st4{background:#34141a;color:var(--redl)}
+  footer{margin-top:40px;color:var(--dim);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1><span class="k">&#128273;</span> JWT Playground</h1>
+      <p class="sub">Decode a JSON Web Token, edit the payload and <b>re-sign it with real HMAC-SHA256</b> (Web Crypto &mdash; not faked), then watch a <b>Spring Security resource server</b> validate it: signature &rarr; expiry &rarr; scopes. Tamper with it or let it expire and watch it get rejected. 100% in your browser.</p>
+    </div>
+    <a class="ghbtn" id="ghlink" href="https://github.com/dev48v/jwt-flow" target="_blank" rel="noopener">&#9733; Star on GitHub</a>
+  </header>
+
+  <div class="grid">
+    <!-- ENCODED -->
+    <section class="panel">
+      <h2>Encoded token</h2>
+      <textarea id="enc" spellcheck="false" aria-label="Encoded JWT"></textarea>
+      <div class="encview" id="encview"></div>
+      <div class="seglegend">
+        <span><b class="h">&#9632;</b> header</span>
+        <span><b class="p">&#9632;</b> payload</span>
+        <span><b class="s">&#9632;</b> signature</span>
+        <span class="mono" style="color:var(--dim)">alg: <span id="alg">HS256</span></span>
+      </div>
+    </section>
+
+    <!-- DECODED -->
+    <section class="panel">
+      <h2>Decoded</h2>
+      <div class="lbl">Header</div>
+      <pre class="json" id="hdr"></pre>
+      <div class="lbl">Payload &mdash; edit me</div>
+      <textarea class="json" id="pl" spellcheck="false"></textarea>
+      <div class="lbl">Verify signature (HMAC-SHA256 secret)</div>
+      <div class="secret">
+        <input id="secret" value="a-string-secret-at-least-256-bits-long" spellcheck="false" />
+        <button class="btn primary" id="resign">Re-sign</button>
+      </div>
+      <div id="verdict"></div>
+    </section>
+  </div>
+
+  <!-- CLAIMS -->
+  <section class="panel" style="margin-top:18px">
+    <h2>What the claims mean</h2>
+    <table>
+      <thead><tr><th>Claim</th><th>Value</th><th>Meaning</th></tr></thead>
+      <tbody id="claims"></tbody>
+    </table>
+  </section>
+
+  <!-- FLOW -->
+  <section class="panel" style="margin-top:18px">
+    <h2>How a resource server validates it</h2>
+    <div class="scenarios" id="scenarios"></div>
+    <div class="flow" id="flow"></div>
+    <div class="respbar" id="resp"></div>
+  </section>
+
+  <footer>
+    Real HMAC-SHA256 via the Web Crypto API &mdash; edit the payload, re-sign, and the verifier genuinely recomputes the signature. Flow mirrors Spring Security's OAuth2 resource server (BearerTokenAuthenticationFilter &rarr; JwtDecoder &rarr; validators &rarr; @PreAuthorize). MIT.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const enc = new TextEncoder();
+
+/* ---- base64url ---- */
+function b64urlFromBytes(bytes){ let s=""; bytes.forEach(b=>s+=String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function b64urlEncodeStr(str){ return b64urlFromBytes(new Uint8Array(enc.encode(str))); }
+function b64urlDecodeStr(b64){ b64=b64.replace(/-/g,"+").replace(/_/g,"/"); while(b64.length%4)b64+="="; try{ return decodeURIComponent(escape(atob(b64))); }catch(e){ return atob(b64); } }
+
+/* ---- HMAC-SHA256 (real) ---- */
+async function hmac(signingInput, secret){
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(signingInput));
+  return b64urlFromBytes(new Uint8Array(sig));
+}
+async function makeToken(headerObj, payloadObj, secret){
+  const h = b64urlEncodeStr(JSON.stringify(headerObj));
+  const p = b64urlEncodeStr(JSON.stringify(payloadObj));
+  const s = await hmac(h+"."+p, secret);
+  return h+"."+p+"."+s;
+}
+
+/* ---- syntax highlight JSON ---- */
+function hl(obj){
+  const j = JSON.stringify(obj,null,2);
+  return j.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/"([^"]+)":/g,'<span class="jk">"$1"</span>:')
+    .replace(/: "([^"]*)"/g,': <span class="js">"$1"</span>')
+    .replace(/: (-?\d+(\.\d+)?)/g,': <span class="jn">$1</span>')
+    .replace(/: (true|false|null)/g,': <span class="jn">$1</span>');
+}
+
+/* ---- claim meanings ---- */
+const MEAN = {
+  iss:"Issuer — who minted the token (your auth server).",
+  sub:"Subject — the user/principal the token is about.",
+  aud:"Audience — who the token is for (the resource server).",
+  exp:"Expiry — UNIX seconds after which the token is invalid.",
+  iat:"Issued-at — UNIX seconds when it was minted.",
+  nbf:"Not-before — UNIX seconds before which it is invalid.",
+  scope:"Scopes/authorities — what the bearer is allowed to do.",
+  name:"A custom claim — anything you put in the payload.",
+  jti:"JWT ID — a unique id, handy for revocation lists.",
+};
+function renderClaims(payload){
+  const tb=$("#claims"); tb.innerHTML="";
+  const now=Math.floor(Date.now()/1000);
+  Object.keys(payload).forEach(k=>{
+    let v=payload[k], disp=typeof v==="object"?JSON.stringify(v):String(v), extra="";
+    if((k==="exp"||k==="iat"||k==="nbf")&&typeof v==="number"){
+      const d=new Date(v*1000).toISOString().replace("T"," ").slice(0,19)+"Z";
+      if(k==="exp"){ const live=v>now; extra=` <span class="pill ${live?'live':'exp'}">${live?'valid for '+fmt(v-now):'expired '+fmt(now-v)+' ago'}</span>`; }
+      disp=v+`  (${d})`;
+    }
+    tb.insertAdjacentHTML("beforeend",`<tr><td class="c">${k}</td><td>${escapeHtml(disp)}${extra}</td><td style="color:var(--mut)">${MEAN[k]||"custom claim"}</td></tr>`);
+  });
+}
+function fmt(s){ s=Math.abs(s); if(s<60)return s+"s"; if(s<3600)return Math.round(s/60)+"m"; if(s<86400)return Math.round(s/3600)+"h"; return Math.round(s/86400)+"d"; }
+function escapeHtml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+/* ---- live decode + verify ---- */
+let cur={header:{},payload:{},valid:false};
+async function refresh(){
+  const tok=$("#enc").value.trim();
+  const parts=tok.split(".");
+  // colored encoded view
+  $("#encview").innerHTML = parts.map((p,i)=>`<span class="${['h','p','s'][i]||'s'}">${escapeHtml(p)}</span>`).join('<span class="dot">.</span>');
+  if(parts.length<2){ $("#hdr").textContent="—"; $("#pl").value=""; $("#verdict").innerHTML=verdictBad("malformed token"); return; }
+  let header,payload;
+  try{ header=JSON.parse(b64urlDecodeStr(parts[0])); }catch(e){ header={}; }
+  try{ payload=JSON.parse(b64urlDecodeStr(parts[1])); }catch(e){ payload={}; }
+  cur.header=header; cur.payload=payload;
+  $("#hdr").innerHTML=hl(header);
+  if(document.activeElement!==$("#pl")) $("#pl").value=JSON.stringify(payload,null,2);
+  $("#alg").textContent=header.alg||"?";
+  renderClaims(payload);
+  // verify signature
+  const expect=await hmac(parts[0]+"."+parts[1], $("#secret").value);
+  const sigOk = parts[2]===expect && (header.alg==="HS256"||!header.alg);
+  cur.valid=sigOk;
+  $("#verdict").innerHTML = sigOk ? verdictOk("signature verified") : verdictBad(header.alg&&header.alg!=="HS256" ? "alg "+header.alg+" — this demo verifies HS256" : "invalid signature");
+}
+function verdictOk(t){ return `<span class="verdict ok">&#10003; ${t}</span>`; }
+function verdictBad(t){ return `<span class="verdict bad">&#10007; ${t}</span>`; }
+
+async function resign(){
+  let payload;
+  try{ payload=JSON.parse($("#pl").value); }catch(e){ $("#verdict").innerHTML=verdictBad("payload is not valid JSON"); return; }
+  const header=cur.header&&cur.header.alg?cur.header:{alg:"HS256",typ:"JWT"};
+  const tok=await makeToken(header,payload,$("#secret").value);
+  $("#enc").value=tok;
+  await refresh();
+}
+
+/* =================== resource-server flow =================== */
+const FNODES=[
+  {id:"client",ic:"🌐",nm:"Client",tag:"Authorization: Bearer …",ds:"Sends the JWT on every request"},
+  {id:"filter",ic:"🧱",nm:"BearerTokenAuthenticationFilter",tag:"Spring Security",ds:"Pulls the token out of the header"},
+  {id:"decoder",ic:"🔓",nm:"JwtDecoder",tag:"NimbusJwtDecoder",ds:"Parses + verifies the signature"},
+  {id:"validators",ic:"⏰",nm:"OAuth2TokenValidators",tag:"exp · nbf · iss · aud",ds:"Checks the time + issuer claims"},
+  {id:"authz",ic:"🛂",nm:"Authorization",tag:"@PreAuthorize / scopes",ds:"Has the required scope/role?"},
+  {id:"controller",ic:"🎛️",nm:"Controller",tag:"@RestController",ds:"Your endpoint finally runs"},
+];
+const order=FNODES.map(n=>n.id); const fidx=id=>order.indexOf(id);
+const SCEN=[
+  {key:"valid",label:"✅ Valid request",status:200,statusClass:"st2",fail:null,
+   note:{decoder:"HMAC matches → signature OK",validators:"exp in the future, iss/aud OK",authz:"token has scope orders:read ✓",controller:"200 OK + JSON returned"}},
+  {key:"tampered",label:"🩹 Tampered token",status:401,statusClass:"st4",fail:"decoder",
+   failMsg:"signature mismatch — payload was changed after signing",note:{decoder:"recomputed HMAC ≠ token signature"}},
+  {key:"expired",label:"⏰ Expired token",status:401,statusClass:"st4",fail:"validators",
+   failMsg:"Jwt expired at … (exp < now)",note:{decoder:"signature OK",validators:"exp is in the past → reject"}},
+  {key:"scope",label:"🚫 Missing scope",status:403,statusClass:"st4",fail:"authz",
+   failMsg:"Access Denied — requires scope 'orders:write'",note:{decoder:"signature OK",validators:"time claims OK",authz:"token lacks orders:write → 403"}},
+];
+const flow=$("#flow"); const nE={}, cE={};
+FNODES.forEach((n,i)=>{
+  if(i>0){ const c=document.createElement("div"); c.className="conn"; c.innerHTML='<div class="f"></div>'; flow.appendChild(c); cE[n.id]=c; }
+  const d=document.createElement("div"); d.className="node"; d.id="fn-"+n.id;
+  d.innerHTML=`<div class="ic">${n.ic}</div><div><div><span class="nm">${n.nm}</span><span class="tag">${n.tag}</span></div><div class="ds">${n.ds}</div></div>`;
+  flow.appendChild(d); nE[n.id]=d;
+});
+const scEl=$("#scenarios"); let scSel=0;
+SCEN.forEach((s,i)=>{ const b=document.createElement("button"); b.className="sc"+(i===0?" sel":""); b.textContent=s.label;
+  b.onclick=()=>{ scSel=i; document.querySelectorAll(".sc").forEach(x=>x.classList.remove("sel")); b.classList.add("sel"); playFlow(); }; scEl.appendChild(b); });
+
+let runToken=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function resetFlow(){ Object.values(nE).forEach(n=>n.className="node"); Object.values(cE).forEach(c=>{c.className="conn";c.querySelector(".f").style.transform="scaleY(0)";}); $("#resp").innerHTML=""; }
+async function playFlow(){
+  const my=++runToken; resetFlow();           // a new click supersedes the running animation
+  const s=SCEN[scSel];
+  const stop = s.fail? fidx(s.fail) : order.length-1;
+  for(let i=0;i<=stop;i++){
+    if(my!==runToken) return;
+    const id=order[i];
+    if(i>0){ cE[id].querySelector(".f").style.transform="scaleY(1)"; await sleep(170); }
+    if(my!==runToken) return;
+    nE[id].classList.add("on"); await sleep(360);
+    nE[id].classList.remove("on");
+    if(s.fail===id){ nE[id].classList.add("err");
+      $("#resp").innerHTML=`<span class="status st4">${s.status} ${stext(s.status)}</span> &nbsp;<span style="color:var(--redl)">${s.failMsg}</span>`;
+      return;
+    }
+    nE[id].classList.add("done");
+  }
+  $("#resp").innerHTML=`<span class="status st2">200 OK</span> &nbsp;<span style="color:var(--mut)">{ "orders": [ … ] }</span>`;
+}
+function stext(s){ return ({200:"OK",401:"Unauthorized",403:"Forbidden"})[s]||""; }
+
+/* ---- init: build a real, valid default token ---- */
+(async function init(){
+  const now=Math.floor(Date.now()/1000);
+  const header={alg:"HS256",typ:"JWT"};
+  const payload={iss:"https://auth.dev48v.io",sub:"user-42",name:"Devanshu",scope:"orders:read",iat:now,exp:now+3600};
+  $("#enc").value=await makeToken(header,payload,$("#secret").value);
+  await refresh();
+  // live wiring
+  $("#enc").addEventListener("input",refresh);
+  $("#secret").addEventListener("input",refresh);
+  $("#pl").addEventListener("input",()=>{ /* re-sign on click to keep signature honest */ });
+  $("#resign").addEventListener("click",resign);
+  playFlow();
+})();
+</script>
+</body>
+</html>
